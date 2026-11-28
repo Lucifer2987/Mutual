@@ -8,7 +8,8 @@ export function ServiceWorkerRegister() {
     if (!("serviceWorker" in navigator)) return;
 
     const register = () => {
-      void navigator.serviceWorker.register("/sw.js").catch(() => {
+      const version = encodeURIComponent(process.env.NEXT_PUBLIC_SW_VERSION ?? "dev");
+      void navigator.serviceWorker.register(`/sw.js?v=${version}`).catch(() => {
         // Ignore registration errors in unsupported/private contexts.
       });
     };

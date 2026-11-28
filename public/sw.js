@@ -1,4 +1,9 @@
-const CACHE_NAME = "mutual-shell-v1";
+// Versioned per build: registered as /sw.js?v=<build id> (see ServiceWorkerRegister).
+// A new deploy => new script URL => new worker => new cache; activate drops old ones.
+const CACHE_PREFIX = "mutual-shell-";
+const CACHE_VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
+const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
+const SHELL_URL = "/";
 const OFFLINE_URL = "/offline.html";
 const APP_SHELL_URLS = [
   "/",
@@ -25,7 +30,8 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            // Includes the legacy unversioned "mutual-shell-v1".
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
             .map((key) => caches.delete(key)),
         ),
       )
@@ -49,21 +55,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigation requests: network-first, fallback to cached shell or offline page.
+  // Navigation requests: network-first. Only the "/" shell is ever stored (under one key,
+  // ignoring query strings) and only used as an offline fallback; everything else -> offline page.
   if (request.mode === "navigate") {
+    const isShell = url.pathname === SHELL_URL;
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (isShell && response.ok && !response.redirected) {
             const copy = response.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            void caches.open(CACHE_NAME).then((cache) => cache.put(SHELL_URL, copy));
           }
           return response;
         })
         .catch(async () => {
-          const cached = await caches.match(request);
-          if (cached) return cached;
-          return (await caches.match(OFFLINE_URL)) || Response.error();
+          const cache = await caches.open(CACHE_NAME);
+          const cached = isShell ? await cache.match(SHELL_URL) : undefined;
+          return cached || (await cache.match(OFFLINE_URL)) || Response.error();
         }),
     );
     return;
@@ -81,7 +89,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.match(request, { cacheName: CACHE_NAME }).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
         if (response.ok) {
