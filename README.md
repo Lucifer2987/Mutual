@@ -228,6 +228,39 @@ before each test. It covers:
 - `/matches` returns only mutual matches, newest first
 - validation and error shape; seed data invariants
 
+## Frontend
+
+Mobile-first PWA built with Next.js App Router, Tailwind CSS v4, Framer Motion, and `lucide-react` in a playful neo-brutalist visual style.
+
+### Component structure
+
+- `app/page.tsx` — `100dvh` app shell with two tabs (`Home` blank screen, `Discover` active experience) and `TabBar`.
+- `components/DiscoverView.tsx` — Coordinates the Discover header (match count badge + optional dev-only `Reset demo` button), `SwipeDeck`, `MatchesView`, `MatchOverlay`, `ProfileSheet`, and `Toast`.
+- `components/SwipeDeck.tsx` — Stack of 2 cards with Framer Motion horizontal drag (`±100px` distance or `±500px/s` velocity threshold), proportional rotation, `ArrowLeft`/`ArrowRight` keyboard shortcuts, Pass/Like action buttons, image preloading for the next 2 cards, and `prefers-reduced-motion` fade fallback.
+- `components/ProfileCard.tsx` — 3:4 photo (`next/image` with blur placeholder), dark legibility gradient behind overlay text, chunky display name/age, city sticker badge, bio, pastel interest chips, and tilted `LIKE` / `PASS` stamps.
+- `components/MatchOverlay.tsx` — Accessible `role="dialog"` with focus trap and `Escape` dismissal, dark navy backdrop, `"It's a match!"` display headline, tilted user/match photo frames, and `"Keep swiping"` / `"View matches"` actions.
+- `components/MatchesView.tsx` & `components/ProfileSheet.tsx` — 2-column pastel-card grid of mutual matches (`matchedAt` formatted as relative time) and a bottom sheet for full profile details.
+- `components/TabBar.tsx`, `components/Toast.tsx`, `components/ServiceWorkerRegister.tsx` — Bottom navigation bar with safe-area padding, non-blocking retry toast, and SW registration.
+
+### State flow & privacy
+
+- **Feed (`hooks/useFeed.ts`)**: Fetches `GET /api/feed?limit=10` on mount and prefetches the next batch when `<= 3` cards remain, passing `exclude=<queued + swiped IDs>` (capped at 50). Client-side `dedupeProfiles()` guarantees a swiped profile never reappears.
+- **Optimistic Swipe Queue (`lib/client/swipe-queue.ts`, `hooks/useSwipeQueue.ts`)**: Swipes remove the top card immediately and enqueue `{ targetId, direction }` into a sequential in-memory FIFO queue. Failed requests retry 3 times with exponential backoff; persistent failures show `"Couldn't save that swipe. Retrying…"` while continuing background retries without restoring the card.
+- **Double-blind privacy**: No UI, state, prop, or log tracks inbound likes or counts. All non-match responses (`matched: false`) follow the exact same code path; only `matched: true` enqueues a `MatchOverlay` and refreshes `/api/matches`.
+
+### Design tokens
+
+All visual tokens live in `app/globals.css` (`:root` + `@theme inline`) and `lib/client/tokens.ts`:
+- Surfaces & ink: `--color-bg` (`#FAF7F2`), `--color-surface` (`#FFFFFF`), `--color-ink` (`#111111`), `--color-navy` (`#11131C`).
+- Accents & pastels: `--color-pink` (`#FF4D8D`), `--color-yellow` (`#FFE548`), `--color-pastel-lavender` (`#E5DEFF`), `--color-pastel-peach` (`#FDE2C8`), `--color-pastel-pink` (`#FCDCE8`), `--color-pastel-mint` (`#D1F2DF`).
+- Geometry & type: `3px` solid `#111111` borders, `4px 4px 0 #111111` hard offset shadows with physical press translation, `Bricolage Grotesque` display font + `Plus Jakarta Sans` body font.
+
+### PWA & Service Worker (`public/sw.js`, `app/manifest.ts`)
+
+- **Manifest**: `Mutual` standalone PWA with `192x192`, `512x512`, and maskable `512x512` neo-brutalist icons generated from `public/icons/icon.svg`, plus `apple-touch-icon.png` and iOS standalone meta tags.
+- **What `sw.js` caches**: Only the app shell (`/`), `/offline.html`, local icons (`/icons/*`, `/apple-touch-icon.png`), and Next.js static build/font assets (`/_next/static/*`).
+- **What `sw.js` NEVER caches**: `/api/*` (strictly network-only to respect `Cache-Control: no-store` and double-blind privacy), cross-origin profile photos (`picsum.photos`), and `/_next/image`. Offline navigations fall back to `/offline.html`.
+
 ## Deploy to Vercel
 
 1. Push this repo to GitHub and **Import** it in Vercel (framework auto-detected as Next.js).
