@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+:root {
+  --color-bg: #FAF7F2;
+  --color-surface: #FFFFFF;
+  --color-ink: #111111;
+  --color-navy: #11131C;
+  --color-pink: #FF4D8D;
+  --color-pink-hover: #FF337D;
+  --color-yellow: #FFE548;
+  --color-pastel-lavender: #E5DEFF;
+  --color-pastel-peach: #FDE2C8;
+  --color-pastel-pink: #FCDCE8;
+  --color-pastel-mint: #D1F2DF;
+
+  --border-width: 3px;
+  --border-width-sm: 2px;
+  --shadow-offset: 4px;
+  --shadow-offset-sm: 2px;
+  --shadow-offset-lg: 6px;
+}
+
+@theme inline {
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-ink: var(--color-ink);
+  --color-navy: var(--color-navy);
+  --color-pink: var(--color-pink);
+  --color-pink-hover: var(--color-pink-hover);
+  --color-yellow: var(--color-yellow);
+  --color-pastel-lavender: var(--color-pastel-lavender);
+  --color-pastel-peach: var(--color-pastel-peach);
+  --color-pastel-pink: var(--color-pastel-pink);
+  --color-pastel-mint: var(--color-pastel-mint);
+
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+}
+
+html,
+body {
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nb-border {
+  border: var(--border-width) solid var(--color-ink);
+}
+
+.nb-border-sm {
+  border: var(--border-width-sm) solid var(--color-ink);
+}
+
+.nb-shadow {
+  box-shadow: var(--shadow-offset) var(--shadow-offset) 0 var(--color-ink);
+}
+
+.nb-shadow-sm {
+  box-shadow: var(--shadow-offset-sm) var(--shadow-offset-sm) 0 var(--color-ink);
+}
+
+.nb-shadow-lg {
+  box-shadow: var(--shadow-offset-lg) var(--shadow-offset-lg) 0 var(--color-ink);
+}
+
+.nb-press {
+  transition:
+    transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 90ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.nb-press:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 var(--color-ink);
+}
+
+.nb-press-sm {
+  transition:
+    transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 90ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.nb-press-sm:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--color-ink);
+}
+
+.nb-focus:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-press,
+  .nb-press-sm {
+    transition: none;
+  }
+}

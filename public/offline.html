@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Mutual — Offline</title>
+    <style>
+      :root {
+        --bg: #FAF7F2;
+        --ink: #111111;
+        --pink: #FF4D8D;
+        --yellow: #FFE548;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 360px;
+        background: #FFFFFF;
+        border: 3px solid var(--ink);
+        border-radius: 20px;
+        box-shadow: 6px 6px 0 var(--ink);
+        padding: 28px 24px;
+        text-align: center;
+      }
+      .badge {
+        display: inline-block;
+        background: var(--yellow);
+        border: 2px solid var(--ink);
+        border-radius: 999px;
+        box-shadow: 2px 2px 0 var(--ink);
+        padding: 4px 12px;
+        font-size: 12px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        transform: rotate(-2deg);
+        margin-bottom: 16px;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 28px;
+        line-height: 1.05;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0 0 22px;
+        font-size: 15px;
+        line-height: 1.45;
+        color: #333333;
+      }
+      button {
+        appearance: none;
+        width: 100%;
+        min-height: 48px;
+        background: var(--pink);
+        color: var(--ink);
+        border: 3px solid var(--ink);
+        border-radius: 999px;
+        box-shadow: 4px 4px 0 var(--ink);
+        font-size: 16px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      button:active {
+        transform: translate(3px, 3px);
+        box-shadow: 1px 1px 0 var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="badge">Offline</div>
+      <h1>No connection right now</h1>
+      <p>Mutual needs a connection to load profiles and save your swipes securely.</p>
+      <button type="button" onclick="window.location.reload()">Try again</button>
+    </main>
+  </body>
+</html>

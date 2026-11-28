@@ -1,0 +1,95 @@
+const CACHE_NAME = "mutual-shell-v1";
+const OFFLINE_URL = "/offline.html";
+const APP_SHELL_URLS = [
+  "/",
+  OFFLINE_URL,
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-512-maskable.png",
+  "/apple-touch-icon.png",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL_URLS))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+
+  // Never intercept or cache API responses (privacy-sensitive, Cache-Control: no-store).
+  if (url.pathname.startsWith("/api/")) {
+    return;
+  }
+
+  // Never cache remote profile images or Next image optimizer responses.
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/_next/image")) {
+    return;
+  }
+
+  // Navigation requests: network-first, fallback to cached shell or offline page.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cached = await caches.match(request);
+          if (cached) return cached;
+          return (await caches.match(OFFLINE_URL)) || Response.error();
+        }),
+    );
+    return;
+  }
+
+  // Cache static Next.js build assets, fonts, and local icons (cache-first).
+  const isStaticAsset =
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname === "/apple-touch-icon.png" ||
+    url.pathname === OFFLINE_URL;
+
+  if (!isStaticAsset) {
+    return;
+  }
+
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      if (cached) return cached;
+      return fetch(request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      });
+    }),
+  );
+});
