@@ -9,9 +9,10 @@ import {
   useTransform,
 } from "framer-motion";
 import { Heart, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { getImageProps } from "next/image";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PublicProfile, SwipeDirection } from "@/lib/client/types";
-import { ProfileCard } from "./ProfileCard";
+import { PROFILE_CARD_IMAGE_SIZES, ProfileCard } from "./ProfileCard";
 
 interface SwipeDeckProps {
   cards: PublicProfile[];
@@ -41,21 +42,32 @@ export function SwipeDeck({
   const dragLikeOpacity = useTransform(x, [20, 110], [0, 1]);
   const dragPassOpacity = useTransform(x, [-110, -20], [1, 0]);
 
-  // Reset motion values whenever the top card changes.
-  useEffect(() => {
+  // Reset motion values whenever the top card changes. Layout effect = before paint;
+  // with useEffect the new top card painted one frame at the fly-out x / opacity 0.
+  useLayoutEffect(() => {
     x.set(0);
     opacity.set(1);
     setForcedDirection(null);
     isAnimatingRef.current = false;
   }, [topCard?.id, x, opacity]);
 
-  // Preload images for the next 2 cards in the stack.
+  // Preload images for the next 2 cards in the stack. Use the same optimized
+  // /_next/image srcset as ProfileCard: preloading the raw remote URL fetched every
+  // photo twice (original + optimized), which hurts most on slow connections.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const upcoming = cards.slice(1, 3);
     for (const profile of upcoming) {
+      const { props } = getImageProps({
+        src: profile.photoUrl,
+        alt: "",
+        fill: true,
+        sizes: PROFILE_CARD_IMAGE_SIZES,
+      });
       const img = new window.Image();
-      img.src = profile.photoUrl;
+      if (props.sizes) img.sizes = props.sizes;
+      if (props.srcSet) img.srcset = props.srcSet;
+      img.src = props.src;
     }
   }, [cards]);
 

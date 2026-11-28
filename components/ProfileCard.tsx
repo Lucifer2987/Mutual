@@ -9,6 +9,9 @@ import type { PublicProfile } from "@/lib/client/types";
 const BLUR_DATA_URL =
   "data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 3 4'%3E%3Crect width='3' height='4' fill='%23E5DEFF'/%3E%3C/svg%3E";
 
+/** Shared with SwipeDeck's preloader so it requests the exact same optimized image. */
+export const PROFILE_CARD_IMAGE_SIZES = "(max-width: 480px) 92vw, 400px";
+
 interface ProfileCardProps {
   profile: PublicProfile;
   likeOpacity?: MotionValue<number> | number;
@@ -31,7 +34,7 @@ export function ProfileCard({
           alt={`${profile.name}, ${profile.age}`}
           fill
           priority={priority}
-          sizes="(max-width: 480px) 92vw, 400px"
+          sizes={PROFILE_CARD_IMAGE_SIZES}
           placeholder="blur"
           blurDataURL={BLUR_DATA_URL}
           className="object-cover pointer-events-none"
