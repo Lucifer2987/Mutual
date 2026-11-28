@@ -244,8 +244,13 @@ Mobile-first PWA built with Next.js App Router, Tailwind CSS v4, Framer Motion, 
 
 ### State flow & privacy
 
-- **Feed (`hooks/useFeed.ts`)**: Fetches `GET /api/feed?limit=10` on mount and prefetches the next batch when `<= 3` cards remain, passing `exclude=<queued + swiped IDs>` (capped at 50). Client-side `dedupeProfiles()` guarantees a swiped profile never reappears.
+- **Feed (`hooks/useFeed.ts`)**: Fetches `GET /api/feed?limit=10` on mount and prefetches the next batch when `<= 3` cards remain, passing `exclude=<deck IDs + most recent swiped IDs>` (capped at 50; older swipes are already persisted and excluded by the server). Client-side `dedupeProfiles()` guarantees a swiped profile never reappears.
 - **Optimistic Swipe Queue (`lib/client/swipe-queue.ts`, `hooks/useSwipeQueue.ts`)**: Swipes remove the top card immediately and enqueue `{ targetId, direction }` into a sequential in-memory FIFO queue. Failed requests retry 3 times with exponential backoff; persistent failures show `"Couldn't save that swipe. Retrying…"` while continuing background retries without restoring the card.
+- **Keepalive flush of pending swipes**: The queue lives in memory, so it's flushed whenever the page may be going away:
+  - Every swipe `POST` uses `fetch(..., { keepalive: true })`, so a request already in flight completes even if the tab closes or reloads mid-request.
+  - On `pagehide`, on `visibilitychange` to `hidden` (the last reliable event on mobile), and on unmount (switching to the Home tab), every swipe still waiting in the queue or in retry backoff is sent with `keepalive: true`. Each item is flushed at most once, and the in-flight item is skipped because its request is already keepalive.
+  - **Why re-sending is safe:** if the page stays alive, the normal queue sends those swipes again. `POST /api/swipe` is idempotent: the first stored swipe wins, and a repeat returns the original outcome without changing state, so it can't flip like to pass or create a second match. Flushed requests are fire-and-forget. `onMatch` is driven only by the queue's own response, so a match overlay is never shown twice.
+  - **Reset demo** calls `clear()` instead of flushing. It drops pending swipes and queued overlays, and waits for the in-flight swipe before `POST /api/dev/reset`, so no pre-reset swipe lands after the wipe.
 - **Double-blind privacy**: No UI, state, prop, or log tracks inbound likes or counts. All non-match responses (`matched: false`) follow the exact same code path; only `matched: true` enqueues a `MatchOverlay` and refreshes `/api/matches`.
 
 ### Design tokens
@@ -258,8 +263,16 @@ All visual tokens live in `app/globals.css` (`:root` + `@theme inline`) and `lib
 ### PWA & Service Worker (`public/sw.js`, `app/manifest.ts`)
 
 - **Manifest**: `Mutual` standalone PWA with `192x192`, `512x512`, and maskable `512x512` neo-brutalist icons generated from `public/icons/icon.svg`, plus `apple-touch-icon.png` and iOS standalone meta tags.
-- **What `sw.js` caches**: Only the app shell (`/`), `/offline.html`, local icons (`/icons/*`, `/apple-touch-icon.png`), and Next.js static build/font assets (`/_next/static/*`).
-- **What `sw.js` NEVER caches**: `/api/*` (strictly network-only to respect `Cache-Control: no-store` and double-blind privacy), cross-origin profile photos (`picsum.photos`), and `/_next/image`. Offline navigations fall back to `/offline.html`.
+- **Versioned, per-build cache**: The worker is registered as `/sw.js?v=<build id>`. The build id is `NEXT_PUBLIC_SW_VERSION`, set in `next.config.ts` from `VERCEL_GIT_COMMIT_SHA`, or a timestamp locally. Each deploy changes the script URL, so the browser installs a new worker with its own cache, `mutual-shell-<build id>`. On `activate`, every older `mutual-shell-*` cache is deleted, so old build assets and stale shells don't accumulate.
+- **What `sw.js` caches**:
+  - **HTML:** only `/`, stored under one key regardless of query string. Navigations are network-first, so the cached `/` is used only as an offline fallback; other pages fall back to `/offline.html`.
+  - **Static files (cache-first):** hashed Next.js build and font assets (`/_next/static/*`), local icons (`/icons/*`, `/apple-touch-icon.png`) and `/offline.html`.
+- **What `sw.js` NEVER caches**: `/api/*` is never intercepted at all, including direct navigations to it and all non-GET requests such as `POST /api/swipe`. That keeps it strictly network-only, respecting `Cache-Control: no-store` and double-blind privacy. Remote profile photos (`picsum.photos`) and `/_next/image` responses are also never cached by the worker.
+
+### Known limitations
+
+- **Swipes pending while offline at tab close are lost.** If the device has no network when the tab is closed or reloaded, the keepalive flush can't reach the server. Those swipes are dropped, and the profiles reappear in Discover on the next visit. Covering this would need persisting the queue locally, e.g. in IndexedDB, which isn't implemented.
+- **With JavaScript disabled, only the shell renders.** The prerendered HTML shows the header, tab bar and loading skeleton, but nothing loads or responds without JS, and there is no `<noscript>` message.
 
 ## Deploy to Vercel
 
