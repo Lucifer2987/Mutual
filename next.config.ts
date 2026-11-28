@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   },
   serverExternalPackages: ["pg"],
   env: {
+    // Always define it so it's inlined as a constant. If unset, Next leaves a runtime
+    // process.env read (false, but the Reset demo button markup still ships in the bundle).
+    NEXT_PUBLIC_ENABLE_DEV: process.env.NEXT_PUBLIC_ENABLE_DEV === "true" ? "true" : "false",
     // Unique per build. The SW is registered as /sw.js?v=<this>, so every deploy installs
     // a fresh worker with its own cache, and activate deletes the previous build's cache.
     NEXT_PUBLIC_SW_VERSION:
