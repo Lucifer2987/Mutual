@@ -113,6 +113,116 @@ describe("SwipeQueue", () => {
   });
 });
 
+/** A sendSwipe whose responses the test resolves by hand. */
+function controllableSend() {
+  const calls: { req: SwipeRequest; resolve: (r: SwipeResponse) => void }[] = [];
+  const sendSwipe = vi.fn(
+    (req: SwipeRequest) =>
+      new Promise<SwipeResponse>((resolve) => calls.push({ req, resolve })),
+  );
+  return { calls, sendSwipe };
+}
+
+const MATCH = {
+  profile: makeProfile("u_1"),
+  matchedAt: "2026-11-28T00:00:00.000Z",
+};
+
+describe("SwipeQueue unload safety", () => {
+  it("flush() keepalive-sends every pending swipe except the one already in flight, once each", async () => {
+    const { calls, sendSwipe } = controllableSend();
+    const sendKeepalive = vi.fn();
+    const queue = new SwipeQueue({ sendSwipe, sendKeepalive, sleep: async () => {} });
+
+    queue.enqueue("u_1", "like"); // goes in flight immediately (its fetch uses keepalive)
+    queue.enqueue("u_2", "pass");
+    queue.enqueue("u_3", "like");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    queue.flush(); // e.g. visibilitychange -> hidden
+    queue.flush(); // then pagehide: must not resend
+    expect(sendKeepalive.mock.calls.map(([r]) => r)).toEqual([
+      { targetId: "u_2", direction: "pass" },
+      { targetId: "u_3", direction: "like" },
+    ]);
+  });
+
+  it("flush() covers an item that is waiting in retry backoff", async () => {
+    const sendKeepalive = vi.fn();
+    let releaseSleep!: () => void;
+    const queue = new SwipeQueue({
+      sendSwipe: async () => {
+        throw new Error("offline");
+      },
+      sendKeepalive,
+      sleep: () => new Promise<void>((r) => (releaseSleep = r)),
+    });
+    queue.enqueue("u_1", "like");
+    await vi.waitFor(() => expect(releaseSleep).toBeTypeOf("function"));
+
+    queue.flush();
+    expect(sendKeepalive).toHaveBeenCalledWith({ targetId: "u_1", direction: "like" });
+    queue.dispose();
+    releaseSleep();
+  });
+
+  it("dispose() (unmount, e.g. switching tabs) flushes pending swipes instead of dropping them", async () => {
+    const { calls, sendSwipe } = controllableSend();
+    const sendKeepalive = vi.fn();
+    const queue = new SwipeQueue({ sendSwipe, sendKeepalive });
+    queue.enqueue("u_1", "like");
+    queue.enqueue("u_2", "pass");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    queue.dispose();
+    expect(sendKeepalive).toHaveBeenCalledTimes(1);
+    expect(sendKeepalive).toHaveBeenCalledWith({ targetId: "u_2", direction: "pass" });
+  });
+
+  it("a flushed item still drains normally if the page stays alive, and reports its match once", async () => {
+    const { calls, sendSwipe } = controllableSend();
+    const onMatch = vi.fn();
+    const queue = new SwipeQueue({ sendSwipe, sendKeepalive: vi.fn(), onMatch });
+    queue.enqueue("u_0", "pass");
+    queue.enqueue("u_1", "like");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    queue.flush();
+
+    calls[0].resolve({ matched: false });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    calls[1].resolve({ matched: true, match: MATCH });
+    await vi.waitFor(() => expect(queue.pendingCount).toBe(0));
+    expect(onMatch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SwipeQueue.clear (demo reset)", () => {
+  it("drops pending swipes, ignores the in-flight result, and resolves only after it settles", async () => {
+    const { calls, sendSwipe } = controllableSend();
+    const onMatch = vi.fn();
+    const queue = new SwipeQueue({ sendSwipe, onMatch, sleep: async () => {} });
+    queue.enqueue("u_1", "like");
+    queue.enqueue("u_2", "like");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+
+    let cleared = false;
+    const done = queue.clear().then(() => (cleared = true));
+    await Promise.resolve();
+    expect(cleared).toBe(false); // still waiting on the in-flight request
+
+    calls[0].resolve({ matched: true, match: MATCH });
+    await done;
+    expect(onMatch).not.toHaveBeenCalled(); // no overlay from a pre-reset swipe
+    expect(queue.pendingCount).toBe(0);
+    expect(calls).toHaveLength(1); // u_2 was never sent
+
+    // The queue keeps working after a clear.
+    queue.enqueue("u_3", "pass");
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1].req).toEqual({ targetId: "u_3", direction: "pass" });
+  });
+});
+
 describe("dedupeProfiles", () => {
   it("drops profiles already in queue, already swiped, or duplicated in payload", () => {
     const existing = new Set(["u_1", "u_2"]);

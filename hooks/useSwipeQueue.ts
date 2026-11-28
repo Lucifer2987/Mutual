@@ -14,6 +14,8 @@ export interface UseSwipeQueueResult {
   dismissMatch: () => void;
   toastMessage: string | null;
   dismissToast: () => void;
+  /** Drops pending swipes + queued overlays/toast; resolves when the in-flight swipe settled. */
+  resetSwipes: () => Promise<void>;
 }
 
 export function useSwipeQueue(
@@ -43,8 +45,21 @@ export function useSwipeQueue(
       },
     });
     queueRef.current = queue;
+
+    // The queue lives in memory: if the tab is hidden, closed or reloaded before the
+    // POSTs finish, send what's pending with fetch keepalive so no swipe is lost.
+    // (pagehide covers bfcache/unload; "hidden" is the last reliable event on mobile.)
+    const flush = () => queue.flush();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") queue.flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
-      queue.dispose();
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      queue.dispose(); // flushes pending swipes first (e.g. switching to the Home tab)
       queueRef.current = null;
     };
   }, []);
@@ -64,11 +79,18 @@ export function useSwipeQueue(
     setToastMessage(null);
   }, []);
 
+  const resetSwipes = useCallback(async () => {
+    setMatchQueue([]);
+    setToastMessage(null);
+    await queueRef.current?.clear();
+  }, []);
+
   return {
     enqueueSwipe,
     currentMatch: matchQueue[0] ?? null,
     dismissMatch,
     toastMessage,
     dismissToast,
+    resetSwipes,
   };
 }

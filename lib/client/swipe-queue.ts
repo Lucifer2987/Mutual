@@ -31,14 +31,28 @@ export interface SwipeQueueOptions {
   onMatch?: (match: MatchItem) => void;
   onPersistentFailure?: (item: SwipeRequest) => void;
   onRecovered?: () => void;
+  /** Fire-and-forget send that must survive page unload (fetch keepalive). */
+  sendKeepalive?: (req: SwipeRequest) => void;
 }
 
-export async function defaultSendSwipe(req: SwipeRequest): Promise<SwipeResponse> {
-  const res = await fetch("/api/swipe", {
+function postSwipe(req: SwipeRequest): Promise<Response> {
+  return fetch("/api/swipe", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(req),
+    // Lets an in-flight swipe complete even if the tab is closed/reloaded mid-request.
+    keepalive: true,
   });
+}
+
+export function defaultSendKeepalive(req: SwipeRequest): void {
+  void postSwipe(req).catch(() => {
+    // Page may be gone; nothing to report to.
+  });
+}
+
+export async function defaultSendSwipe(req: SwipeRequest): Promise<SwipeResponse> {
+  const res = await postSwipe(req);
 
   if (!res.ok) {
     const isClientError = res.status >= 400 && res.status < 500;
@@ -50,6 +64,8 @@ export async function defaultSendSwipe(req: SwipeRequest): Promise<SwipeResponse
 
   return (await res.json()) as SwipeResponse;
 }
+
+function noop(): void {}
 
 function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -71,11 +87,20 @@ export class SwipeQueue {
   private readonly onPersistentFailure?: (item: SwipeRequest) => void;
   private readonly onRecovered?: () => void;
 
+  private readonly sendKeepalive: (req: SwipeRequest) => void;
+
   private isProcessing = false;
   private disposed = false;
+  /** Bumped by clear(): results of work started in an older epoch are ignored. */
+  private epoch = 0;
+  private inFlightItem: SwipeRequest | null = null;
+  private inFlight: Promise<unknown> | null = null;
+  /** Items already sent via keepalive, so repeated hide events don't resend them. */
+  private readonly flushed = new WeakSet<SwipeRequest>();
 
   constructor(options: SwipeQueueOptions = {}) {
     this.sendSwipe = options.sendSwipe ?? defaultSendSwipe;
+    this.sendKeepalive = options.sendKeepalive ?? defaultSendKeepalive;
     this.sleep = options.sleep ?? defaultSleep;
     this.maxInitialRetries = options.maxInitialRetries ?? DEFAULT_MAX_INITIAL_RETRIES;
     this.baseDelayMs = options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS;
@@ -95,7 +120,37 @@ export class SwipeQueue {
     return this.queue.length;
   }
 
+  /**
+   * Sends every pending swipe with fetch keepalive so it survives the page going away
+   * (pagehide / tab hidden / unmount). The item currently in flight is skipped: its
+   * request already uses keepalive. If the page stays alive, the normal drain still
+   * sends these items again; that's safe because the API is idempotent (a repeat
+   * returns the original outcome and never changes state), and the drain's response
+   * is what drives onMatch, so no match is reported twice.
+   */
+  flush(): void {
+    if (this.disposed) return;
+    for (const item of this.queue) {
+      if (item === this.inFlightItem || this.flushed.has(item)) continue;
+      this.flushed.add(item);
+      this.sendKeepalive(item);
+    }
+  }
+
+  /**
+   * Drops all pending swipes and ignores the outcome of the one in flight (no onMatch,
+   * no toasts). Resolves once that in-flight request has settled, so a caller can be
+   * sure no older swipe lands on the server after this resolves.
+   */
+  clear(): Promise<void> {
+    this.epoch += 1;
+    this.queue.length = 0;
+    return this.inFlight ? this.inFlight.then(noop, noop) : Promise.resolve();
+  }
+
+  /** Flushes pending swipes (so unmounting never loses them), then stops the queue. */
   dispose(): void {
+    this.flush();
     this.disposed = true;
     this.queue.length = 0;
   }
@@ -107,8 +162,10 @@ export class SwipeQueue {
     try {
       while (this.queue.length > 0 && !this.disposed) {
         const item = this.queue[0];
-        await this.processItemWithRetry(item);
-        if (!this.disposed) {
+        const epoch = this.epoch;
+        await this.processItemWithRetry(item, epoch);
+        // After clear() the queue was emptied (and may hold new items): don't shift those.
+        if (!this.disposed && epoch === this.epoch) {
           this.queue.shift();
         }
       }
@@ -117,13 +174,24 @@ export class SwipeQueue {
     }
   }
 
-  private async processItemWithRetry(item: SwipeRequest): Promise<void> {
+  private async processItemWithRetry(item: SwipeRequest, epoch: number): Promise<void> {
     let attempt = 0;
     let notifiedPersistent = false;
+    const live = () => !this.disposed && epoch === this.epoch;
 
-    while (!this.disposed) {
+    while (live()) {
       try {
-        const response = await this.sendSwipe(item);
+        this.inFlightItem = item;
+        const pending = this.sendSwipe(item);
+        this.inFlight = pending;
+        let response: SwipeResponse;
+        try {
+          response = await pending;
+        } finally {
+          this.inFlightItem = null;
+          this.inFlight = null;
+        }
+        if (!live()) return;
         if (notifiedPersistent) {
           this.onRecovered?.();
         }
@@ -133,7 +201,7 @@ export class SwipeQueue {
         }
         return;
       } catch (err) {
-        if (err instanceof NonRetryableSwipeError) {
+        if (err instanceof NonRetryableSwipeError || !live()) {
           return;
         }
         attempt += 1;
