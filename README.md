@@ -199,7 +199,16 @@ Measured on a local `next start` build against local Postgres 18 (20 warm reques
 | `POST /api/swipe` | 2.8 ms | 3.4 ms |
 | `GET /api/matches` | 0.9 ms | 1.3 ms |
 
-On Vercel + Neon in the same region, expect one HTTPS round trip to Neon (single-digit to low tens of ms) on top of this.
+Same build against the real Neon database (`aws-ap-southeast-1`, HTTP driver), called from a laptop outside the region:
+
+| Endpoint | p50 | p95 |
+|---|---|---|
+| `GET /api/feed?limit=10` | 71 ms | 90 ms |
+| `POST /api/swipe` | 79 ms | 87 ms |
+| `GET /api/matches` | 72 ms | 82 ms |
+
+Every endpoint costs about one round trip to Neon, and swipe costs no more than feed because it's a single statement.
+This round trip is why the region is pinned. On Vercel `sin1`, next to the database, the round trip should be a few ms.
 
 ## Tests
 
