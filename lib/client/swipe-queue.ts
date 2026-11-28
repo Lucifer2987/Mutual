@@ -244,7 +244,10 @@ export function dedupeProfiles(
 
 /**
  * Builds the comma-separated `exclude` query value capped at `maxExclude` (50).
- * Prioritizes profiles currently sitting in the local queue, then swiped IDs.
+ * Prioritizes profiles currently sitting in the local deck, then the MOST RECENT swiped
+ * IDs (swipedIds is in insertion order, oldest first). Older swipes are already persisted
+ * and excluded by the server's own anti-join; the recent ones may still be in the swipe
+ * queue, so those are the ones the server can't know about yet.
  */
 export function buildExcludeParam(
   queuedIds: readonly string[],
@@ -262,7 +265,9 @@ export function buildExcludeParam(
     }
   }
 
-  for (const id of swipedIds) {
+  const swipedList = Array.from(swipedIds);
+  for (let i = swipedList.length - 1; i >= 0; i--) {
+    const id = swipedList[i];
     if (combined.length >= maxExclude) break;
     if (!seen.has(id)) {
       seen.add(id);

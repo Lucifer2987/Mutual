@@ -251,6 +251,15 @@ describe("buildExcludeParam", () => {
     expect(parts[1]).toBe("u_2");
     expect(new Set(parts).size).toBe(50);
   });
+
+  it("keeps the most recently swiped ids when over the cap (those may not be persisted yet)", () => {
+    const queued = Array.from({ length: 10 }, (_, i) => `deck_${i}`);
+    const swiped = new Set(Array.from({ length: 80 }, (_, i) => `s_${i}`)); // s_79 = newest
+    const parts = buildExcludeParam(queued, swiped, 50).split(",");
+    expect(parts.slice(0, 10)).toEqual(queued);
+    expect(parts.slice(10)).toEqual(Array.from({ length: 40 }, (_, i) => `s_${79 - i}`));
+    expect(parts).not.toContain("s_0");
+  });
 });
 
 describe("shouldPrefetch", () => {
