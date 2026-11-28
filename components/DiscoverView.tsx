@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, Heart, RotateCcw, RotateCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFeed } from "@/hooks/useFeed";
 import { useSwipeQueue } from "@/hooks/useSwipeQueue";
 import type {
@@ -25,19 +25,25 @@ export function DiscoverView() {
   const [matchesError, setMatchesError] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<MatchItem | null>(null);
   const [isResetting, setIsResetting] = useState<boolean>(false);
+  const resettingRef = useRef(false);
+  // Only the latest /api/matches request may write state: overlapping fetches (two quick
+  // matches, or a reset while one is in flight) can resolve out of order.
+  const matchesRequestRef = useRef(0);
 
   const fetchMatches = useCallback(async () => {
+    const requestId = ++matchesRequestRef.current;
+    const isLatest = () => requestId === matchesRequestRef.current;
     setMatchesLoading(true);
     setMatchesError(null);
     try {
       const res = await fetch("/api/matches", { cache: "no-store" });
       if (!res.ok) throw new Error(`Matches failed (${res.status})`);
       const data = (await res.json()) as MatchesResponse;
-      setMatches(data.matches);
+      if (isLatest()) setMatches(data.matches);
     } catch {
-      setMatchesError("Couldn't load matches.");
+      if (isLatest()) setMatchesError("Couldn't load matches.");
     } finally {
-      setMatchesLoading(false);
+      if (isLatest()) setMatchesLoading(false);
     }
   }, []);
 
@@ -55,6 +61,7 @@ export function DiscoverView() {
     cards,
     hasMore,
     isLoading,
+    isFetchingMore,
     error,
     consumeTopCard,
     retry,
@@ -67,6 +74,7 @@ export function DiscoverView() {
     dismissMatch,
     toastMessage,
     dismissToast,
+    resetSwipes,
   } = useSwipeQueue({
     onMatch: () => {
       void fetchMatches();
@@ -75,28 +83,42 @@ export function DiscoverView() {
 
   const handleSwipe = useCallback(
     (profile: PublicProfile, direction: SwipeDirection) => {
-      consumeTopCard();
+      if (resettingRef.current) return;
+      if (!consumeTopCard(profile.id)) return;
       enqueueSwipe(profile.id, direction);
     },
     [consumeTopCard, enqueueSwipe],
   );
 
   const handleDevReset = useCallback(async () => {
-    if (isResetting) return;
+    if (resettingRef.current) return;
+    resettingRef.current = true;
     setIsResetting(true);
     try {
-      const res = await fetch("/api/dev/reset", { method: "POST" });
-      if (res.ok) {
-        setSelectedMatch(null);
-        await Promise.all([resetFeed(), fetchMatches()]);
-      }
+      // 1. Drop pending swipes + queued overlays and wait for the in-flight swipe, so no
+      //    pre-reset swipe (or match) can land on the server after the wipe.
+      await resetSwipes();
+      setSelectedMatch(null);
+      // 2. Wipe server state.
+      await fetch("/api/dev/reset", { method: "POST" }).catch(() => null);
+      // 3. Re-sync everything from the server (even if the reset failed, so the
+      //    client never shows state the server doesn't have).
+      await Promise.all([resetFeed(), fetchMatches()]);
     } finally {
+      resettingRef.current = false;
       setIsResetting(false);
     }
-  }, [isResetting, resetFeed, fetchMatches]);
+  }, [resetSwipes, resetFeed, fetchMatches]);
 
   const isKeyboardEnabled =
-    subView === "deck" && currentMatch === null && selectedMatch === null;
+    subView === "deck" &&
+    currentMatch === null &&
+    selectedMatch === null &&
+    !isResetting;
+
+  // Deck emptied while the next batch is still loading (fast swiping, slow network):
+  // show the skeleton rather than a blank area with no buttons.
+  const isRefilling = cards.length === 0 && hasMore && !error && isFetchingMore;
 
   return (
     <div className="mx-auto flex h-full w-full max-w-md flex-col px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
@@ -163,7 +185,7 @@ export function DiscoverView() {
               onBackToDiscover={() => setSubView("deck")}
             />
           </div>
-        ) : isLoading ? (
+        ) : isLoading || isRefilling ? (
           /* First-load skeleton card */
           <div className="flex flex-1 flex-col items-center justify-between gap-4">
             <div className="w-full max-w-[380px] flex-1 min-h-0 max-h-[540px] animate-pulse rounded-2xl bg-pastel-lavender/70 nb-border nb-shadow" />

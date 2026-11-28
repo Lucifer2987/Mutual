@@ -16,7 +16,8 @@ export interface UseFeedResult {
   isLoading: boolean;
   isFetchingMore: boolean;
   error: string | null;
-  consumeTopCard: () => PublicProfile | null;
+  /** Removes the top card only if it is `expectedId`; returns whether it did. */
+  consumeTopCard: (expectedId: string) => boolean;
   retry: () => void;
   resetFeed: () => Promise<void>;
 }
@@ -33,6 +34,10 @@ export function useFeed(): UseFeedResult {
   const isFetchingRef = useRef<boolean>(false);
   const mountedRef = useRef<boolean>(true);
   const generationRef = useRef<number>(0);
+  // Deck size at which the last prefetch failed. Without this, resetting isFetchingMore
+  // after a failure re-runs the prefetch effect immediately: a tight retry loop offline.
+  // We retry once the deck size changes (next swipe) or via the Retry button.
+  const prefetchFailedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
     cardsRef.current = cards;
@@ -81,9 +86,12 @@ export function useFeed(): UseFeedResult {
       });
       setHasMore(data.hasMore);
       setError(null);
+      prefetchFailedAtRef.current = null;
     } catch {
       if (!mountedRef.current || gen !== generationRef.current) return;
-      if (isInitial && cardsRef.current.length === 0) {
+      prefetchFailedAtRef.current = cardsRef.current.length;
+      // Initial load or a prefetch: if the deck is empty, show the Retry state, not a blank deck.
+      if (cardsRef.current.length === 0) {
         setError("Couldn't load profiles right now.");
       }
     } finally {
@@ -107,29 +115,34 @@ export function useFeed(): UseFeedResult {
     if (
       !isLoading &&
       !error &&
+      prefetchFailedAtRef.current !== cards.length &&
       shouldPrefetch(cards.length, hasMore, isFetchingMore)
     ) {
       void fetchBatch(false);
     }
   }, [cards.length, hasMore, isFetchingMore, isLoading, error, fetchBatch]);
 
-  const consumeTopCard = useCallback((): PublicProfile | null => {
+  const consumeTopCard = useCallback((expectedId: string): boolean => {
     const current = cardsRef.current;
-    if (current.length === 0) return null;
+    // A swipe animation that finishes after the deck changed (e.g. a demo reset) must
+    // not remove a different card or record a swipe for a card that's no longer on top.
+    if (current.length === 0 || current[0].id !== expectedId) return false;
     const [top, ...rest] = current;
     swipedIdsRef.current.add(top.id);
     cardsRef.current = rest;
     setCards(rest);
-    return top;
+    return true;
   }, []);
 
   const retry = useCallback(() => {
+    prefetchFailedAtRef.current = null;
     void fetchBatch(cardsRef.current.length === 0);
   }, [fetchBatch]);
 
   const resetFeed = useCallback(async () => {
     generationRef.current += 1;
     isFetchingRef.current = false;
+    prefetchFailedAtRef.current = null;
     swipedIdsRef.current.clear();
     cardsRef.current = [];
     setCards([]);
