@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import type { SQL } from "drizzle-orm";
 import { drizzle as drizzleNeon } from "drizzle-orm/neon-http";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -19,6 +20,12 @@ export function createDb(url: string): Db {
   }
   const pool = new Pool({ connectionString: url, max: 10 });
   return drizzlePg(pool, { schema }) as unknown as Db;
+}
+
+/** Raw SQL -> typed rows. Both drivers return `{ rows }` from execute(). */
+export async function queryRows<T>(db: Db, query: SQL): Promise<T[]> {
+  const res = (await db.execute(query)) as unknown as { rows: T[] };
+  return res.rows;
 }
 
 // Reuse one client per server instance (survives HMR in dev via globalThis).

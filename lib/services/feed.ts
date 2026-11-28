@@ -6,7 +6,7 @@ import {
   FEED_MAX_EXCLUDE,
   FEED_MAX_LIMIT,
 } from "../config";
-import type { Db } from "../db/client";
+import { queryRows, type Db } from "../db/client";
 import { ServiceError } from "./errors";
 import { toPublicProfile, type PublicProfile } from "./profile";
 
@@ -55,7 +55,7 @@ export async function getFeed(
       )})`
     : sql``;
 
-  const { rows } = await db.execute<{
+  const rows = await queryRows<{
     id: string;
     name: string;
     age: number;
@@ -63,7 +63,7 @@ export async function getFeed(
     bio: string;
     city: string;
     interests: string[];
-  }>(sql`
+  }>(db, sql`
     SELECT p.id, p.name, p.age, p.photo_url, p.bio, p.city, p.interests
     FROM profiles p
     WHERE p.id <> ${me}

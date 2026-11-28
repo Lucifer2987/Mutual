@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { CURRENT_USER_ID } from "../config";
-import type { Db } from "../db/client";
+import { queryRows, type Db } from "../db/client";
 import { ServiceError } from "./errors";
 import { toIso, toPublicProfile, type PublicProfile } from "./profile";
 
@@ -66,7 +66,7 @@ export async function recordSwipe(
   if (targetId === me) throw new ServiceError("bad_request", "You cannot swipe on yourself");
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const { rows } = await db.execute<Row>(sql`
+    const rows = await queryRows<Row>(db, sql`
       WITH target AS (
         SELECT id, name, age, photo_url, bio, city, interests
         FROM profiles WHERE id = ${targetId}

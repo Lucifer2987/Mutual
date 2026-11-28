@@ -1,13 +1,13 @@
 import { sql } from "drizzle-orm";
 import { CURRENT_USER_ID } from "../config";
-import type { Db } from "../db/client";
+import { queryRows, type Db } from "../db/client";
 import { toIso, toPublicProfile, type PublicProfile } from "./profile";
 
 export type MatchItem = { profile: PublicProfile; matchedAt: string };
 
 /** Mutual matches only (a row in `matches` exists only when both sides liked). Newest first. */
 export async function getMatches(db: Db, me: string = CURRENT_USER_ID): Promise<MatchItem[]> {
-  const { rows } = await db.execute<{
+  const rows = await queryRows<{
     id: string;
     name: string;
     age: number;
@@ -16,7 +16,7 @@ export async function getMatches(db: Db, me: string = CURRENT_USER_ID): Promise<
     city: string;
     interests: string[];
     matched_at: string | Date;
-  }>(sql`
+  }>(db, sql`
     SELECT p.id, p.name, p.age, p.photo_url, p.bio, p.city, p.interests, m.created_at AS matched_at
     FROM matches m
     JOIN profiles p
