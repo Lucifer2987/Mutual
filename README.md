@@ -269,6 +269,15 @@ All visual tokens live in `app/globals.css` (`:root` + `@theme inline`) and `lib
   - **Static files (cache-first):** hashed Next.js build and font assets (`/_next/static/*`), local icons (`/icons/*`, `/apple-touch-icon.png`) and `/offline.html`.
 - **What `sw.js` NEVER caches**: `/api/*` is never intercepted at all, including direct navigations to it and all non-GET requests such as `POST /api/swipe`. That keeps it strictly network-only, respecting `Cache-Control: no-store` and double-blind privacy. Remote profile photos (`picsum.photos`) and `/_next/image` responses are also never cached by the worker.
 
+### Synced match (UI prototype)
+
+When `NEXT_PUBLIC_ENABLE_DEV=true`, a **simulated UI-only demo** lets you preview what a simultaneous match celebration looks like without touching the backend, database, matches count, feed, or swipe queue:
+
+- Swiping **LIKE** on a card starts a local 10-second countdown (`lib/client/synced-demo.ts`) and displays a `"Demo: they swiped right too"` pill with a countdown ring near the header (`components/SyncedDemoButton.tsx`). It disappears after 10 seconds or on the next swipe, and reads **only** the user's own local swipe.
+- Tapping it opens `components/SyncedMatchOverlay.tsx` (`"⚡ SYNCED"`, `"DEMO"` corner sticker, `"You both swiped right at the same moment"`, tilted frames, lightning/spark animation respecting `prefers-reduced-motion`, optional `navigator.vibrate(200)`, and a single `"Keep swiping"` button).
+
+**Production design:** In production, the server would set a `synced` flag on the match row when both likes land within $N$ seconds of each other, and push only existing mutual matches to the client via `/api/matches/live` polling (or a real-time channel such as Pusher or Ably)—never unreciprocated likes.
+
 ### Known limitations
 
 - **Swipes pending while offline at tab close are lost.** If the device has no network when the tab is closed or reloaded, the keepalive flush can't reach the server. Those swipes are dropped, and the profiles reappear in Discover on the next visit. Covering this would need persisting the queue locally, e.g. in IndexedDB, which isn't implemented.

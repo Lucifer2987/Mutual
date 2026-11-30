@@ -4,6 +4,10 @@ import { ArrowLeft, Heart, RotateCcw, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFeed } from "@/hooks/useFeed";
 import { useSwipeQueue } from "@/hooks/useSwipeQueue";
+import {
+  nextSyncedWindowOnSwipe,
+  type SyncedDemoWindow,
+} from "@/lib/client/synced-demo";
 import type {
   MatchesResponse,
   MatchItem,
@@ -14,6 +18,8 @@ import { MatchesView } from "./MatchesView";
 import { MatchOverlay } from "./MatchOverlay";
 import { ProfileSheet } from "./ProfileSheet";
 import { SwipeDeck } from "./SwipeDeck";
+import { SyncedDemoButton } from "./SyncedDemoButton";
+import { SyncedMatchOverlay } from "./SyncedMatchOverlay";
 import { Toast } from "./Toast";
 
 const IS_DEV_ENABLED = process.env.NEXT_PUBLIC_ENABLE_DEV === "true";
@@ -25,6 +31,8 @@ export function DiscoverView() {
   const [matchesError, setMatchesError] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<MatchItem | null>(null);
   const [isResetting, setIsResetting] = useState<boolean>(false);
+  const [syncedWindow, setSyncedWindow] = useState<SyncedDemoWindow | null>(null);
+  const [syncedDemoProfile, setSyncedDemoProfile] = useState<PublicProfile | null>(null);
   const resettingRef = useRef(false);
   // Only the latest /api/matches request may write state: overlapping fetches (two quick
   // matches, or a reset while one is in flight) can resolve out of order.
@@ -86,6 +94,9 @@ export function DiscoverView() {
       if (resettingRef.current) return;
       if (!consumeTopCard(profile.id)) return;
       enqueueSwipe(profile.id, direction);
+      if (IS_DEV_ENABLED) {
+        setSyncedWindow(nextSyncedWindowOnSwipe(direction, profile));
+      }
     },
     [consumeTopCard, enqueueSwipe],
   );
@@ -99,6 +110,8 @@ export function DiscoverView() {
       //    pre-reset swipe (or match) can land on the server after the wipe.
       await resetSwipes();
       setSelectedMatch(null);
+      setSyncedWindow(null);
+      setSyncedDemoProfile(null);
       // 2. Wipe server state.
       await fetch("/api/dev/reset", { method: "POST" }).catch(() => null);
       // 3. Re-sync everything from the server (even if the reset failed, so the
@@ -114,6 +127,7 @@ export function DiscoverView() {
     subView === "deck" &&
     currentMatch === null &&
     selectedMatch === null &&
+    syncedDemoProfile === null &&
     !isResetting;
 
   // Deck emptied while the next batch is still loading (fast swiping, slow network):
@@ -171,6 +185,19 @@ export function DiscoverView() {
           <span>{matches.length}</span>
         </button>
       </header>
+
+      {/* Synced match UI-only prototype trigger (dev only) */}
+      {IS_DEV_ENABLED && subView === "deck" ? (
+        <SyncedDemoButton
+          windowState={syncedWindow}
+          onTrigger={() => {
+            if (!syncedWindow) return;
+            setSyncedDemoProfile(syncedWindow.profile);
+            setSyncedWindow(null);
+          }}
+          onExpire={() => setSyncedWindow(null)}
+        />
+      ) : null}
 
       {/* Main Content */}
       <div className="flex flex-1 min-h-0 flex-col">
@@ -260,6 +287,14 @@ export function DiscoverView() {
         match={selectedMatch}
         onClose={() => setSelectedMatch(null)}
       />
+
+      {/* Synced Match UI-only prototype overlay (dev only) */}
+      {IS_DEV_ENABLED ? (
+        <SyncedMatchOverlay
+          profile={syncedDemoProfile}
+          onKeepSwiping={() => setSyncedDemoProfile(null)}
+        />
+      ) : null}
     </div>
   );
 }
