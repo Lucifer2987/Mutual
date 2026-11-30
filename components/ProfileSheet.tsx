@@ -1,9 +1,10 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { MapPin, X } from "lucide-react";
+import { BadgeCheck, MapPin, X } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef } from "react";
+import { getProfilePhotoUrl } from "@/lib/client/profile-photo";
 import { formatRelativeTime } from "@/lib/client/time";
 import { getPastelFill } from "@/lib/client/tokens";
 import type { MatchItem } from "@/lib/client/types";
@@ -73,22 +74,27 @@ export function ProfileSheet({ match, onClose }: ProfileSheetProps) {
 
             <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl bg-pastel-lavender nb-border nb-shadow">
               <Image
-                src={match.profile.photoUrl}
+                src={getProfilePhotoUrl(match.profile)}
                 alt={`${match.profile.name}, ${match.profile.age}`}
                 fill
+                unoptimized
                 sizes="(max-width: 480px) 92vw, 400px"
-                className="object-cover"
+                className="object-cover object-top"
               />
             </div>
 
             <div className="mt-4">
-              <div className="flex items-baseline gap-2">
+              <div className="flex items-center gap-2">
                 <h2 className="font-display text-3xl font-extrabold tracking-tight text-ink">
                   {match.profile.name}
                 </h2>
                 <span className="font-display text-2xl font-bold text-pink">
                   {match.profile.age}
                 </span>
+                <BadgeCheck
+                  className="h-5 w-5 shrink-0 fill-pink text-ink stroke-[2.2]"
+                  aria-label="Verified profile"
+                />
               </div>
 
               <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-pastel-peach px-2.5 py-0.5 text-xs font-bold text-ink nb-border-sm">

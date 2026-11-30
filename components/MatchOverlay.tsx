@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef } from "react";
+import { getProfilePhotoUrl } from "@/lib/client/profile-photo";
 import type { MatchItem } from "@/lib/client/types";
 
 interface MatchOverlayProps {
@@ -111,11 +112,12 @@ export function MatchOverlay({
 
               <div className="relative -ml-4 h-40 w-32 rotate-6 overflow-hidden rounded-2xl bg-pastel-pink nb-border nb-shadow-lg">
                 <Image
-                  src={match.profile.photoUrl}
+                  src={getProfilePhotoUrl(match.profile)}
                   alt={match.profile.name}
                   fill
+                  unoptimized
                   sizes="128px"
-                  className="object-cover"
+                  className="object-cover object-top"
                 />
               </div>
             </div>

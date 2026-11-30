@@ -2,6 +2,7 @@
 
 import { Heart, MapPin, RotateCw } from "lucide-react";
 import Image from "next/image";
+import { getProfilePhotoUrl } from "@/lib/client/profile-photo";
 import { formatRelativeTime } from "@/lib/client/time";
 import { getPastelFill } from "@/lib/client/tokens";
 import type { MatchItem } from "@/lib/client/types";
@@ -88,11 +89,12 @@ export function MatchesView({
         >
           <div className="relative aspect-[3/4] w-full border-b-[3px] border-ink bg-surface">
             <Image
-              src={item.profile.photoUrl}
+              src={getProfilePhotoUrl(item.profile)}
               alt={`${item.profile.name}, ${item.profile.age}`}
               fill
+              unoptimized
               sizes="(max-width: 480px) 44vw, 185px"
-              className="object-cover"
+              className="object-cover object-top"
             />
             <span className="absolute top-2 right-2 rounded-full bg-yellow px-2 py-0.5 text-[11px] font-extrabold text-ink nb-border-sm">
               {formatRelativeTime(item.matchedAt)}
