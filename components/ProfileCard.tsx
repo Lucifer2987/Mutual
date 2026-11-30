@@ -27,7 +27,8 @@ export function ProfileCard({
   priority = false,
 }: ProfileCardProps) {
   const primaryPhoto = getProfilePhotoUrl(profile);
-  const [imgSrc, setImgSrc] = useState<string>(primaryPhoto);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const imgSrc = failedUrl === primaryPhoto ? profile.photoUrl : primaryPhoto;
 
   return (
     <article className="relative flex h-full w-full flex-col overflow-hidden rounded-2xl bg-surface nb-border nb-shadow select-none">
@@ -43,8 +44,8 @@ export function ProfileCard({
           placeholder="blur"
           blurDataURL={BLUR_DATA_URL}
           onError={() => {
-            if (imgSrc !== profile.photoUrl) {
-              setImgSrc(profile.photoUrl);
+            if (failedUrl !== primaryPhoto) {
+              setFailedUrl(primaryPhoto);
             }
           }}
           className="object-cover object-top pointer-events-none"

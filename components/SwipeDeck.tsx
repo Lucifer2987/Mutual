@@ -147,10 +147,11 @@ export function SwipeDeck({
       <div className="relative w-full max-w-[380px] flex-1 min-h-0 max-h-[540px]">
         {nextCard ? (
           <div
+            key={nextCard.id}
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 translate-y-3 scale-[0.95] transition-transform duration-200"
           >
-            <ProfileCard profile={nextCard} />
+            <ProfileCard profile={nextCard} priority />
           </div>
         ) : null}
 
